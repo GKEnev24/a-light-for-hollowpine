@@ -6,7 +6,7 @@ extends Node3D
 ## who: [village in wide.json, metres from its fire, angle, pose, whose voice, whose body]
 const PEOPLE := {
 	"kunz": [0, 2.6, 0.4, "arms_folded"], "rosa": [1, 2.7, 0.2, "idle"], "lorenz": [1, 3.4, 2.4, "idle"], "gretl": [2, 2.2, 1.0, "lean"],
-	"ambros": [3, 2.8, 0.8, "pray"], "barbara": [5, 2.6, 0.3, "idle"], "dorn": [6, 2.4, 1.2, "arms_folded"], "ilse": [7, 2.7, 0.5, "idle"],
+	"ambros": [3, 2.8, 0.8, "pray"], "barbara": [5, 2.6, 0.3, "idle"], "dorn": [6, 2.4, 1.2, "arms_folded"], "ilse": [7, 2.7, 2.5, "idle"],
 	"matz": [8, 2.8, 1.5, "arms_folded"], "traudl": [9, 2.6, 0.9, "idle"], "urban": [11, 2.5, 0.6, "lean"], "zenta": [12, 2.6, 1.1, "arms_folded"],
 	"severin": [14, 3.0, 0.7, "sit"], "franzi": [15, 2.4, 0.4, "crouch"], "jakob": [16, 2.5, 0.8, "lean"],
 	"burgher": [1, 3.2, 1.3, "arms_folded"], "granny": [1, 3.0, 5.2, "idle"], "maid": [8, 3.0, 0.3, "idle"], "youth": [0, 3.2, 5.2, "lean"],
@@ -544,7 +544,12 @@ func table(who: String) -> Vector3:
 	var c := _hearth(PEOPLE[who][0])
 	var out := (home(who) - c) * Vector3(1, 0, 1)
 	var side := out.normalized().cross(Vector3.UP)
-	return wilds.valley.terrain.ground(c + out + side * 1.55 + out.normalized() * 0.3)
+	var land := wilds.valley.terrain
+	var at := c + out + out.normalized() * 0.3
+	# On whichever side of them there is no road
+	if land.ways(at.x + side.x * 1.55, at.z + side.z * 1.55).r > land.ways(at.x - side.x * 1.55, at.z - side.z * 1.55).r + 0.1:
+		side = -side
+	return land.ground(at + side * 1.55)
 
 
 ## The table or shelf beside someone, with what they use or sell on it.

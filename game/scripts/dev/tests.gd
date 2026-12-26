@@ -2440,6 +2440,14 @@ class Explorer extends Chase:
 			await _pipe()
 		if part.contains("film"):
 			await _film()
+		if part.contains("crash"):
+			await _crash()
+		if part.contains("call"):
+			await _called()
+		if part.contains("views"):
+			await _views()
+		if part.contains("ways"):
+			await _ways()
 		if part.contains("nooks"):
 			await _nooks()
 		if part.contains("crowd"):
@@ -2559,6 +2567,177 @@ class Explorer extends Chase:
 			await _wait(0.8)
 			foe.queue_free()
 			await _wait(0.2)
+
+	## What a ball at this place, so high over the ground, runs into.
+	func _meets(at: Vector3, high: float, wide: float) -> String:
+		var ball := SphereShape3D.new()
+		ball.radius = wide
+		var q := PhysicsShapeQueryParameters3D.new()
+		q.shape = ball
+		q.collision_mask = 1
+		q.exclude = [p.get_rid()]
+		q.transform.origin = Vector3(at.x, main.valley.terrain.height(at.x, at.z) + high, at.z)
+		for hit: Dictionary in main.get_world_3d().direct_space_state.intersect_shape(q, 4):
+			var n: Node = hit.collider
+			if not n is StaticBody3D or main.valley.terrain.is_ancestor_of(n):
+				continue
+			var called := String(n.name)
+			while n and n != main.valley and (called.begins_with("@") or called.begins_with("Static") or called.contains("_col")):
+				n = n.get_parent()
+				called = String(n.name) if n else "?"
+			return called
+		return ""
+
+	## At a gallop against houses, and what the horse does without him: she must never be inside anything.
+	func _crash() -> void:
+		var mare: Mare = main.mare
+		Game.state.hour = 12.0
+		p.immortal = false
+		var rows: Array = []
+		for b: Array in main.valley.land.buildings:
+			if b[0] in ["house_a", "house_b", "house_c", "house_d", "manor", "inn"]:
+				rows.append(b)
+		var done := 0
+		for b: Array in rows:
+			for side: float in ([1.571] if args.has("sides") else [0.0, 1.571]):
+				if done >= 14 or args.has("half") and done >= 7:
+					break
+				var f := Basis(Vector3.UP, b[4] + side).z
+				var mid := Vector3(b[1], 0, b[3])
+				var from := mid + f * 26.0
+				var free := true
+				for k in 34:
+					if _meets(mid + f * (9.5 + k * 0.5), 1.2, 0.7) != "":
+						free = false
+				if not free:
+					continue
+				done += 1
+				p.hp = p.max_hp
+				_to(from)
+				await _wait(0.4)
+				mare.visible = true
+				mare._coming = false
+				mare._speed = 0.0
+				mare.global_position = main.valley.terrain.ground(from)
+				mare.rotation.y = atan2(-f.x, -f.z)
+				mare.body.stand()
+				mare.mount()
+				p.facing = mare.rotation.y
+				p.yaw = p.facing + PI
+				mare._speed = 9.0
+				p.bot = {"sprint": done % 3 != 0, "move": Vector2(0, -1)}
+				var beam: StaticBody3D = null
+				# Every other time he is swept down some way before the house, as under a gateway
+				if done % 2 == 0:
+					beam = StaticBody3D.new()
+					var hull := CollisionShape3D.new()
+					hull.shape = BoxShape3D.new()
+					hull.shape.size = Vector3(8, 0.3, 0.3)
+					beam.add_child(hull)
+					main.add_child(beam)
+					beam.global_position = main.valley.terrain.ground(mid + f * 13.0) + Vector3.UP * 2.35
+					beam.rotation.y = p.facing
+				var off := await _until(func() -> bool: return p.state == "down", 5.0)
+				if not off:
+					var ahead := mare.global_position + mare.global_basis.z * 1.6
+					_tell("she stands %.1f m from the middle at %s, before her %s, at his head %s, he is %s" % [p.global_position.distance_to(mid), mare.global_position, _meets(ahead, 1.15, 0.4), _meets(ahead, 2.35, 0.3), p.state], true)
+				p.bot = {"move": Vector2.ZERO}
+				var inside := {}
+				var way := 0.0
+				var was := mare.global_position
+				for i in 150:
+					await get_tree().physics_frame
+					way += was.distance_to(mare.global_position)
+					was = mare.global_position
+					for k: float in [-0.7, 0.0, 0.7, 1.2]:
+						var hit := _meets(mare.global_position + mare.global_basis.z * k, 1.15, 0.2)
+						if hit != "":
+							inside[hit] = inside.get(hit, 0) + 1
+				_tell("%s from %.1f, %s: thrown %s, the horse went on %.1f m, inside something: %s" % [b[0], side, "a beam" if beam else "the wall", off, way, inside], off and inside.is_empty())
+				if beam:
+					beam.queue_free()
+				await _wait(0.6)
+		p.immortal = true
+
+	## Called from the other side of a house she comes round it.
+	func _called() -> void:
+		var mare: Mare = main.mare
+		var rows: Array = main.valley.land.buildings.filter(func(b: Array) -> bool: return b[0] in ["house_a", "house_b", "house_c", "house_d", "manor", "inn"])
+		var clean := 0
+		var bad := {}
+		for b: Array in rows.slice(0, 8):
+			var f := Basis(Vector3.UP, b[4]).z
+			_to(Vector3(b[1], 0, b[3]) + f * 9.0)
+			p.bot = {"move": Vector2.ZERO}
+			await _until(func() -> bool: return p.state == "move", 3.0)
+			mare.visible = true
+			mare.global_position = main.valley.terrain.ground(Vector3(b[1], 0, b[3]) - f * 9.5)
+			mare.rotation.y = atan2(f.x, f.z)
+			await _wait(1.2)
+			mare._coming = true
+			var there := false
+			for i in 480:
+				await get_tree().physics_frame
+				var hit := _meets(mare.global_position + mare.global_basis.z * 1.0, 1.15, 0.2)
+				if hit != "":
+					bad[hit] = bad.get(hit, 0) + 1
+				if not mare._coming:
+					there = true
+					break
+			clean += int(there)
+		_tell("called round a house she comes %d of 8 times, inside something: %s" % [clean, bad], clean == 8 and bad.is_empty())
+
+	## Down the middle of every road and street, as wide as a rider, in the valley and in every place beyond it.
+	func _ways() -> void:
+		var found := {}
+		var metres := 0
+		var look := func(l: Array, mid: Vector2, r: float) -> int:
+			var n := 0
+			for i in l.size() - 1:
+				var a := Vector2(l[i][0], l[i][1])
+				var b := Vector2(l[i + 1][0], l[i + 1][1])
+				for k in maxi(int(a.distance_to(b)), 1):
+					var q := a.move_toward(b, k)
+					if q.distance_to(mid) > r:
+						continue
+					n += 1
+					for high: float in [1.1, 2.2]:
+						var hit := _meets(Vector3(q.x, 0, q.y), high, 0.8)
+						if hit != "":
+							found["%s near %d, %d" % [hit, roundi(q.x / 4.0) * 4, roundi(q.y / 4.0) * 4]] = true
+			return n
+		_to(Vector3(0, 0, 330))
+		await _wait(2.0)
+		for l: Array in main.valley.land.paths:
+			metres += look.call(l, Vector2.ZERO, 768.0)
+		_tell("the valley: %d m, in the way: %s" % [metres, found.keys()], found.is_empty())
+		for i: int in main.valley.wide.plan.places.size():
+			var place: Array = main.valley.wide.plan.places[i]
+			found.clear()
+			metres = 0
+			_to(Vector3(place[1], 0, place[3]))
+			await _wait(2.2)
+			var all: Array = main.valley.wide.plan.roads.duplicate()
+			var own: Array = place[8] if place.size() > 8 else []
+			all.append_array(own.slice(0, -2) if place[5] == "city" else own)
+			for l: Array in all:
+				metres += look.call(l, Vector2(place[1], place[3]), place[4] + 25.0)
+			_tell("%s: %d m, in the way: %s" % [place[0], metres, found.keys()], found.is_empty())
+
+	## The places from which things were moved off the road.
+	func _views() -> void:
+		Game.state.hour = 12.0
+		for q: Array in [["house_c", 6, 292, 22, 272], ["house_b", -8, 294, -26, 274], ["east", 24, 299, 60, 306], ["house_d", -40, 279, -64, 262], ["bell_0", 12, 498, 22, 512], ["bell_mine", -322, -84, -334, -93], ["bell_east", 464, 202, 476, 208], ["bell_steps", -326, 396, -338, 406]]:
+			_to(Vector3(q[1], 0, q[2]))
+			p.visible = false
+			await _wait(1.6)
+			await _view(main.valley.terrain.ground(Vector3(q[1], 0, q[2])) + Vector3.UP * 3.2, main.valley.terrain.ground(Vector3(q[3], 0, q[4])) + Vector3.UP * 1.6, "clear_" + q[0], 62)
+		for i: int in [1, 8]:
+			var s: Array = main.valley.wide.plan.places[i][6].filter(func(b: Array) -> bool: return String(b[0]) == "well")[0]
+			_to(Vector3(s[1], 0, s[2]))
+			await _wait(2.5)
+			await _view(main.valley.terrain.ground(Vector3(s[1] + 13.0, 0, s[2] + 13.0)) + Vector3.UP * 11.0, main.valley.terrain.ground(Vector3(s[1], 0, s[2])), "clear_market_%d" % i, 70)
+		p.visible = true
 
 	## Every place where the smuggler waits, by night.
 	func _nooks() -> void:

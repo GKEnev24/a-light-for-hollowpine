@@ -628,6 +628,8 @@ func ride(m: Mare) -> void:
 
 ## Whether his head is about to run into something: a beam, a gateway, a bough, a trunk.
 func _bumped() -> bool:
+	if mount.struck > 3.6:
+		return true
 	if mount._speed < 3.6:
 		return false
 	var ball := SphereShape3D.new()
@@ -642,7 +644,7 @@ func _bumped() -> bool:
 
 ## Swept out of the saddle: the horse goes on, he does not. It hurts, but it does not kill.
 func _swept() -> void:
-	var fast := mount._speed
+	var fast := maxf(mount._speed, mount.struck)
 	mount.lose()
 	mount = null
 	hurt(minf(4.0 + fast * 1.1, maxf(hp - 1.0, 0.0)))

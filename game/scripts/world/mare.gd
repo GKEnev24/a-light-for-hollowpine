@@ -10,6 +10,8 @@ const CANTER := 8.2
 const GALLOP := 13.5
 ## Up from the ground when she leaps, metres a second.
 const LEAP := 7.4
+## From the saddle to her nose.
+const NOSE := 1.45
 ## How high he sits, and how high above the ground the eye of the camera turns.
 var seat := 0.90
 var high := 2.35
@@ -27,6 +29,8 @@ var _coming := false
 var _speed := 0.0
 var _pushed := 0.0
 var _hop := -1.0
+## How fast she was when she met a wall in this step.
+var struck := 0.0
 var _turn := 0.0
 var _was_facing := 0.0
 var _t := 0.0
@@ -101,7 +105,7 @@ func _part() -> void:
 	player.refresh()
 
 
-## He is swept out of the saddle, and she runs on without him for a while.
+## He is swept out of the saddle. She runs on without him for a while, round whatever is in her way.
 func lose() -> void:
 	_part()
 	Sound.play_at("snort", self, 0.0, 1.15)
@@ -161,11 +165,55 @@ func carry(want: Vector3, hurry: bool, dt: float) -> Vector3:
 	goal *= clampf(1.0 - maxf(ahead / 2.5 - 0.15, 0.0) * 1.1, 0.25, 1.0)
 	if player.is_on_wall() and _hop < 0.0:
 		_speed = minf(_speed, 2.0)
+	struck = 0.0
+	if _hop < 0.0 and _speed > 0.1:
+		var stop := _speed * _speed / 180.0
+		var free := _room(player.facing, NOSE + stop + _speed * dt)
+		if free < NOSE + _speed * dt:
+			# Against a wall or a trunk at speed he does not stay in the saddle; from a walk she just stands
+			struck = _speed if _room(player.facing, NOSE + 0.6, 0.16, high) < NOSE + 0.6 else 0.0
+			_speed = 0.0
+			goal = 0.0
+		elif free < NOSE + stop and _room(player.facing, NOSE + stop + 0.6, 0.16, high) >= NOSE + stop + 0.6:
+			# She will not run into a fence that nobody asks her to leap
+			_speed = maxf(_speed - 90.0 * dt, 1.0)
+			goal = minf(goal, _speed)
 	if _hop < 0.0:
 		_speed = move_toward(_speed, goal, dt * (4.6 if goal > _speed else pull))
 	_breathe(dt, road)
 	_land(dt)
 	return player.forward() * _speed
+
+
+## How far it is free in front of her, up to this many metres; by default at the height of her chest.
+func _room(angle: float, reach: float, wide := 0.34, up := 1.15) -> float:
+	var ball := SphereShape3D.new()
+	ball.radius = wide
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = ball
+	q.collision_mask = 1
+	q.exclude = [player.get_rid()]
+	var way := Basis(Vector3.UP, angle).z * reach
+	var from := global_position
+	var to := from + way
+	from.y = maxf(from.y, valley.terrain.height(from.x, from.z)) + up
+	to.y = maxf(global_position.y - reach * 0.6, valley.terrain.height(to.x, to.z)) + up
+	q.transform.origin = from
+	var space := get_world_3d().direct_space_state
+	# Already in something: nothing would ever let her out again
+	if not space.intersect_shape(q, 1).is_empty():
+		return reach
+	q.motion = to - from
+	return space.cast_motion(q)[0] * reach
+
+
+## The way nearest to the wanted one on which she does not run into anything.
+func _steer(want: float) -> float:
+	var reach := NOSE + 0.4 + _speed * 0.35
+	for off: float in [0.0, 0.4, -0.4, 0.8, -0.8, 1.2, -1.2, 1.7, -1.7, 2.3, -2.3, PI]:
+		if _room(want + off, reach) >= reach:
+			return want + off
+	return want + PI
 
 
 ## A gallop costs wind, deep snow more of it than a road; a trot gives it back.
@@ -239,7 +287,11 @@ func _alone(dt: float) -> void:
 			_coming = false
 		else:
 			var to := (Paths.toward(global_position, player.global_position) - global_position) * Vector3(1, 0, 1)
-			rotation.y = rotate_toward(rotation.y, atan2(to.x, to.z), dt * 3.0)
+			rotation.y = rotate_toward(rotation.y, _steer(atan2(to.x, to.z)), dt * 3.0)
 			goal = clampf((d.length() - 2.6) * 1.1, 1.2, 11.0)
+	elif _speed > 0.3:
+		rotation.y = rotate_toward(rotation.y, _steer(rotation.y), dt * 4.5)
 	_speed = move_toward(_speed, goal, dt * 7.0)
+	if _speed > 0.0 and _room(rotation.y, NOSE + _speed * dt) < NOSE + _speed * dt:
+		_speed = 0.0
 	global_position = valley.terrain.ground(global_position + Basis(Vector3.UP, rotation.y).z * _speed * dt)

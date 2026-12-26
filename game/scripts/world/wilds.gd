@@ -60,7 +60,12 @@ func _ready() -> void:
 			_token(i)
 	for i in valley.land.camps.size():
 		var c: Array = valley.land.camps[i]
-		var at := valley.terrain.ground(Vector3(c[1] + 4.0, 0, c[3] + 3.0))
+		var at := Vector3(c[1] + 4.0, 0, c[3] + 3.0)
+		# Beside the fire, but not where the road runs through the camp
+		for q: Vector2 in [Vector2(4, 3), Vector2(-4, 3), Vector2(4, -3), Vector2(-4, -3), Vector2(0, 5), Vector2(0, -5)]:
+			at = valley.terrain.ground(Vector3(c[1] + q.x, 0, c[3] + q.y))
+			if valley.terrain.ways(at.x, at.z).r < 0.05:
+				break
 		var chest := valley.place("treasure_chest", at, i * 1.3, 1.0, -1, 0.3)
 		if i in Game.state.chests:
 			Waysides.lift(chest, true)

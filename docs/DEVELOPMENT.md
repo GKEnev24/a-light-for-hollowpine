@@ -79,6 +79,7 @@ The generated files are committed, so this is only needed after changing a scrip
     python tools/make_towns.py              the two cities, and the streets of every place; after make_wide.py
     python tools/make_steads.py             what stands beside the roads, where the chapters outside the valley are played, and the map; after make_towns.py
     python tools/make_steads.py --stages    only where the chapters are played; the steads keep their numbers, which saves rely on
+    python tools/clear_roads.py             sets whatever stands in a road down beside it, on the map too; last of all, --check only tells
     python tools/make_country.py            the 934 small things beside and between the roads; after make_steads.py
     python tools/make_herbs.py              where the winter herbs grow; after make_steads.py
     python tools/make_roads.py              the lie of the roads, for the ruts in them; after make_wide.py
@@ -131,6 +132,7 @@ A line of dialogue is found by a hash of the speaker and the words. After changi
     godot --path game -- --sandbox --mission=8 --wanted              the six who are wanted: beaten, heard, handed over or let go; --at=5 for one
     godot --path game -- --sandbox --mission=6 --town --part=roofs   nobody's way leads through a house and nobody walks on one; --stops=1,8 for some places only
     godot --path game -- --sandbox --mission=6 --town --part=stand   everybody in every place at three hours of the day: feet on the ground, nobody in a wall or in somebody else, and every door above the snow
+    godot --path game -- --sandbox --mission=6 --explore --part=ways,crash,call   down every road with the real walls; at a gallop into houses, and where the horse goes then; the horse called round a house
     godot --path game -- --sandbox --mission=6 --dog                 the dog: found, fed, at heel, leading, warning, out of a fight, at home
     godot --path game -- --sandbox --mission=6 --town --part=tour --shots=a/  roadside places and villages, one picture after the other; --at= --kind= --far= --stops=
     godot --path game -- --sandbox --mission=6 --explore --part=people,drive,house,enter   conversations and marks, the wagon (--stops=all), the house, how enemies come
