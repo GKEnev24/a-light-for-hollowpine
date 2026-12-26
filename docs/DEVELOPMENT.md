@@ -7,7 +7,7 @@
 Open `game/` in Godot 4.8, or:
 
     godot --path game
-    godot --path game --export-release Windows ../build/Rauhnacht.exe
+    godot --path game --export-release Windows ../build/Rauhnacht.exe      (not with --headless: the shaders are only prepared with a graphics card)
 
 Create `build/` before exporting. The export templates for 4.8 must be installed.
 
