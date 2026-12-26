@@ -245,8 +245,22 @@ func _physics_process(dt: float) -> void:
 	_step(dt)
 
 
+## Round trunks and walls, and never into them.
+func _mind(dt: float) -> void:
+	var wide: float = data.wide * 0.7
+	var up: float = maxf(data.tall * 0.72, wide + 0.12)
+	var nose: float = data.long + 0.25
+	var way := Paths.past(self, _dir, nose + _speed * 0.4, wide, up, valley.terrain)
+	if way != _dir:
+		_dir = _dir.slerp(way, 1.0 - exp(-14.0 * dt)).normalized() if _dir.dot(way) > -0.95 else way
+	if Paths.free_ahead(self, _dir, nose + _speed * dt, wide, up, valley.terrain) < nose + _speed * dt:
+		_speed = 0.0
+
+
 func _step(dt: float) -> void:
 	var before := _beat
+	if _speed > 0.01:
+		_mind(dt)
 	if kind == "hare":
 		_hop(dt)
 	else:

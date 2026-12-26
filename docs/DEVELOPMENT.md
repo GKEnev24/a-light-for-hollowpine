@@ -132,7 +132,8 @@ A line of dialogue is found by a hash of the speaker and the words. After changi
     godot --path game -- --sandbox --mission=8 --wanted              the six who are wanted: beaten, heard, handed over or let go; --at=5 for one
     godot --path game -- --sandbox --mission=6 --town --part=roofs   nobody's way leads through a house and nobody walks on one; --stops=1,8 for some places only
     godot --path game -- --sandbox --mission=6 --town --part=stand   everybody in every place at three hours of the day: feet on the ground, nobody in a wall or in somebody else, and every door above the snow
-    godot --path game -- --sandbox --mission=6 --explore --part=ways,crash,call   down every road with the real walls; at a gallop into houses, and where the horse goes then; the horse called round a house
+    godot --path game -- --sandbox --mission=6 --explore --part=ways,crash,call,ride   down every road with the real walls; at a gallop into houses, and where the horse goes then; the horse called round a house; along the roads at a gallop (--near=1,3 or --far=0)
+    godot --path game -- --sandbox --mission=6 --explore --part=ghosts,herds   whether anybody who walks, or any animal in flight, is ever inside something solid; --place=1 for one place
     godot --path game -- --sandbox --mission=6 --dog                 the dog: found, fed, at heel, leading, warning, out of a fight, at home
     godot --path game -- --sandbox --mission=6 --town --part=tour --shots=a/  roadside places and villages, one picture after the other; --at= --kind= --far= --stops=
     godot --path game -- --sandbox --mission=6 --explore --part=people,drive,house,enter   conversations and marks, the wagon (--stops=all), the house, how enemies come

@@ -190,6 +190,36 @@ static func reaches(from: Vector3, to: Vector3) -> bool:
 	return absf(it._y[_i(b, it._at)] - to.y) < 1.6 and (it._clear(a, b) or not it._map.get_id_path(a, b).is_empty())
 
 
+## How many metres of this way are free, up to reach, for something so wide with its chest so high over the ground.
+static func free_ahead(who: Node3D, way: Vector3, reach: float, wide: float, up: float, land: Terrain, skip: Array[RID] = []) -> float:
+	var ball := SphereShape3D.new()
+	ball.radius = wide
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = ball
+	q.collision_mask = 1
+	q.exclude = skip
+	var from := who.global_position
+	var to := from + way * reach
+	to.y = maxf(from.y - reach * 0.6, land.height(to.x, to.z)) + up
+	from.y = maxf(from.y, land.height(from.x, from.z)) + up
+	q.transform.origin = from
+	var space := who.get_world_3d().direct_space_state
+	# Already in something: nothing would ever let it out again
+	if not space.intersect_shape(q, 1).is_empty():
+		return reach
+	q.motion = to - from
+	return space.cast_motion(q)[0] * reach
+
+
+## The way nearest to the wanted one on which it does not run into anything.
+static func past(who: Node3D, way: Vector3, reach: float, wide: float, up: float, land: Terrain, skip: Array[RID] = []) -> Vector3:
+	for off: float in [0.0, 0.4, -0.4, 0.8, -0.8, 1.2, -1.2, 1.7, -1.7, 2.3, -2.3, PI]:
+		var other := way.rotated(Vector3.UP, off)
+		if free_ahead(who, other, reach, wide, up, land, skip) >= reach:
+			return other
+	return -way
+
+
 ## Room to stand here.
 static func open(p: Vector3) -> bool:
 	return it == null or it._map == null or it._free(_cell(p))

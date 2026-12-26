@@ -2444,6 +2444,12 @@ class Explorer extends Chase:
 			await _crash()
 		if part.contains("call"):
 			await _called()
+		if part.contains("ride"):
+			await _ride()
+		if part.contains("ghosts"):
+			await _ghosts()
+		if part.contains("herds"):
+			await _herds()
 		if part.contains("views"):
 			await _views()
 		if part.contains("ways"):
@@ -2723,6 +2729,145 @@ class Explorer extends Chase:
 			for l: Array in all:
 				metres += look.call(l, Vector2(place[1], place[3]), place[4] + 25.0)
 			_tell("%s: %d m, in the way: %s" % [place[0], metres, found.keys()], found.is_empty())
+
+	## Whoever moves by itself, looked at in every step: is its middle inside something solid?
+	func _haunt(secs: float, tally: Dictionary, who: Callable) -> void:
+		var was := {}
+		var t := 0.0
+		while t < secs:
+			await get_tree().physics_frame
+			t += get_physics_process_delta_time()
+			for n: Node3D in who.call():
+				if not is_instance_valid(n) or not n.visible or n.global_position.distance_to(p.global_position) > 70.0:
+					continue
+				var id := n.get_instance_id()
+				var by: float = was[id].distance_to(n.global_position) if was.has(id) else 0.0
+				was[id] = n.global_position
+				if by < 0.004 or by > 1.0:
+					continue
+				var kind: String = n.kind if n is Beast else ("dog" if n is Dog else ("horse" if n is Mare else "somebody"))
+				if not tally.has(kind):
+					tally[kind] = {"steps": 0, "inside": 0, "what": {}}
+				tally[kind].steps += 1
+				var up: float = 1.05 if n is Actor or n is Mare else maxf(n.data.tall * 0.65, 0.25)
+				var hit := _meets(n.global_position, up, 0.10)
+				if hit != "":
+					tally[kind].inside += 1
+					var at := "%s %d,%d" % [hit, roundi(n.global_position.x), roundi(n.global_position.z)]
+					tally[kind].what[at] = tally[kind].what.get(at, 0) + 1
+
+	func _say_tally(name_: String, tally: Dictionary) -> void:
+		for kind: String in tally:
+			var q: Dictionary = tally[kind]
+			var worst: Array = q.what.keys()
+			worst.sort_custom(func(a: String, b: String) -> bool: return q.what[a] > q.what[b])
+			_tell("%s: %s in something in %d of %d steps %s" % [name_, kind, q.inside, q.steps, worst.slice(0, 5)], q.inside == 0)
+
+	## People and the dog, while he runs through the place, at noon and when they go home.
+	func _ghosts() -> void:
+		Game.state.finds.append(Dog.KEY)
+		for i: int in ([1000, 0, 1, 8] if not args.has("place") else [int(args.place)]):
+			var mid := Vector3(0, 0, 306) if i == 1000 else Vector3(main.valley.wide.plan.places[i][1], 0, main.valley.wide.plan.places[i][3])
+			for hour: float in [12.0, 21.2]:
+				var tally := {}
+				Game.state.hour = hour
+				_to(mid + Vector3(6, 0, 6))
+				await _wait(3.0)
+				p.bot = {"sprint": false, "move": Vector2(0, -1)}
+				var turn := create_tween().set_loops()
+				turn.tween_property(p, "yaw", TAU, 9.0).from(0.0)
+				await _haunt(12.0, tally, func() -> Array: return get_tree().get_nodes_in_group("actors") + [main.dog])
+				turn.kill()
+				p.bot = {"move": Vector2.ZERO}
+				_say_tally("%d at %d" % [i, int(hour)], tally)
+
+	## At a gallop along the roads, through the places and over the country: does anything stop her or throw him where the way is free?
+	func _ride() -> void:
+		var mare: Mare = main.mare
+		Game.state.hour = 12.0
+		var ways: Array = main.valley.land.paths if not args.has("far") else main.valley.wide.plan.roads
+		var only: Array = Array(String(args.get("far", args.get("near", "0,1,2,3,4,5"))).split(",")).map(func(q: String) -> int: return int(q))
+		Engine.time_scale = 2.0
+		Engine.physics_ticks_per_second = 120
+		for w: int in only:
+			if w >= ways.size() or ways[w].size() < 6:
+				continue
+			var l: Array = ways[w]
+			var here := Vector3(l[0][0], 0, l[0][1])
+			p.hp = p.max_hp
+			_to(here)
+			await _wait(1.5)
+			mare.visible = true
+			mare._coming = false
+			mare.global_position = main.valley.terrain.ground(here)
+			mare.rotation.y = atan2(l[2][0] - l[0][0], l[2][1] - l[0][1])
+			mare.body.stand()
+			mare.mount()
+			var i := 1
+			var t := 0.0
+			var slow := 0.0
+			var stops := []
+			var falls := []
+			var gone := 0.0
+			var was := p.global_position
+			while i < l.size() and t < 60.0:
+				await get_tree().physics_frame
+				var dt := get_physics_process_delta_time()
+				t += dt
+				gone += was.distance_to(p.global_position)
+				was = p.global_position
+				mare.wind = 1.0
+				mare.blown = false
+				var d := Vector2(l[i][0] - p.global_position.x, l[i][1] - p.global_position.z)
+				if d.length() < 8.0:
+					i += 1
+					continue
+				var off := absf(angle_difference(p.facing, atan2(d.x, d.y)))
+				p.yaw = atan2(d.x, d.y) + PI
+				p.bot = {"sprint": off < 0.5, "move": Vector2(0, -1)}
+				if p.state != "ride":
+					falls.append("%d, %d (%s)" % [int(was.x), int(was.z), _meets(was + p.forward() * 1.3, 1.6, 0.7)])
+					await _until(func() -> bool: return p.state == "move", 5.0)
+					i += 1
+					mare._coming = false
+					mare.global_position = main.valley.terrain.ground(Vector3(l[mini(i, l.size() - 1)][0], 0, l[mini(i, l.size() - 1)][1]))
+					mare.mount()
+				slow = slow + dt if mare._speed < 1.0 and t > 1.5 else 0.0
+				if slow > 0.8:
+					stops.append("%d, %d (%s)" % [int(was.x), int(was.z), _meets(was + p.forward() * 1.3, 1.15, 0.6)])
+					i += 2
+					slow = -2.0
+					mare.global_position = main.valley.terrain.ground(Vector3(l[mini(i, l.size() - 1)][0], 0, l[mini(i, l.size() - 1)][1]))
+					p.global_position = mare.global_position
+			p.bot = {"move": Vector2.ZERO}
+			_tell("way %d: %.0f m in %.0f s, stopped at %s, thrown at %s" % [w, gone, t, stops, falls], stops.is_empty() and falls.is_empty())
+			if p.state == "ride":
+				p._free()
+			await _wait(0.5)
+		Engine.time_scale = 1.0
+
+	## Every kind of game put to flight in a wood and beside a farm.
+	func _herds() -> void:
+		Game.state.hour = 12.0
+		p.quarry._next = 1e9
+		for q: Array in [["wood", Vector3(-150, 0, 150)], ["wood_2", Vector3(300, 0, -250)], ["village", Vector3(0, 0, 330)]]:
+			var tally := {}
+			_to(q[1])
+			await _wait(2.5)
+			for go in 4:
+				for b: Beast in p.quarry.beasts.duplicate():
+					b.queue_free()
+				p.quarry.beasts.clear()
+				var a := go * 1.57
+				p.quarry.settle([["hind", "hind", "stag"], ["hare"], ["fox"], ["wolf", "wolf"]][go], p.global_position + Vector3(sin(a), 0, cos(a)) * 9.0)
+				await get_tree().physics_frame
+				for b: Beast in p.quarry.beasts:
+					if not b is Wolf:
+						b._bolt_off()
+				var at := p.quarry.beasts.map(func(b: Beast) -> Vector3: return b.global_position)
+				await _haunt(4.0, tally, func() -> Array: return p.quarry.beasts)
+				print("HERD %s %d: %s" % [q[0], go, p.quarry.beasts.map(func(b: Beast) -> String: return "%s %s went %.1f" % [b.kind, b.state, b.global_position.distance_to(at[p.quarry.beasts.find(b)])])])
+			_say_tally(q[0], tally)
 
 	## The places from which things were moved off the road.
 	func _views() -> void:

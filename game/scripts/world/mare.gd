@@ -187,33 +187,13 @@ func carry(want: Vector3, hurry: bool, dt: float) -> Vector3:
 
 ## How far it is free in front of her, up to this many metres; by default at the height of her chest.
 func _room(angle: float, reach: float, wide := 0.34, up := 1.15) -> float:
-	var ball := SphereShape3D.new()
-	ball.radius = wide
-	var q := PhysicsShapeQueryParameters3D.new()
-	q.shape = ball
-	q.collision_mask = 1
-	q.exclude = [player.get_rid()]
-	var way := Basis(Vector3.UP, angle).z * reach
-	var from := global_position
-	var to := from + way
-	from.y = maxf(from.y, valley.terrain.height(from.x, from.z)) + up
-	to.y = maxf(global_position.y - reach * 0.6, valley.terrain.height(to.x, to.z)) + up
-	q.transform.origin = from
-	var space := get_world_3d().direct_space_state
-	# Already in something: nothing would ever let her out again
-	if not space.intersect_shape(q, 1).is_empty():
-		return reach
-	q.motion = to - from
-	return space.cast_motion(q)[0] * reach
+	return Paths.free_ahead(self, Basis(Vector3.UP, angle).z, reach, wide, up, valley.terrain, [player.get_rid()])
 
 
 ## The way nearest to the wanted one on which she does not run into anything.
 func _steer(want: float) -> float:
-	var reach := NOSE + 0.4 + _speed * 0.35
-	for off: float in [0.0, 0.4, -0.4, 0.8, -0.8, 1.2, -1.2, 1.7, -1.7, 2.3, -2.3, PI]:
-		if _room(want + off, reach) >= reach:
-			return want + off
-	return want + PI
+	var way := Paths.past(self, Basis(Vector3.UP, want).z, NOSE + 0.4 + _speed * 0.35, 0.34, 1.15, valley.terrain, [player.get_rid()])
+	return atan2(way.x, way.z)
 
 
 ## A gallop costs wind, deep snow more of it than a road; a trot gives it back.
