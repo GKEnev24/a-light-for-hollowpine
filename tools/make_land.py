@@ -352,16 +352,4 @@ for l, name, old, new in ((B, "cage", (-605.4, -85), (-607.6, -81.9)), (P, "wood
         if q[0] == name and math.dist((q[1], q[3]), old) < .3:
             q[1], q[3] = new
 json.dump({"arenas": ARENAS, "lamps": lamps, "sites": SITES, "shrines": [[n_, x, round(at(x, z), 2), z] for n_, x, z in SHRINES], "camps": [[n_, x, round(at(x, z), 2), z] for n_, x, z in CAMPS], "buildings": B, "props": P, "paths": [[[round(float(a), 1), round(float(b), 1)] for a, b in l[::4]] for l in lines]}, open(OUT / "land.json", "w"))
-# A shaded map: for checking, and for the map screen
-light = np.clip(.62 + (gx * .55 + gz * .55) * -.55, .1, 1)
-m = np.dstack([light * 214, light * 219, light * 226])
-m = m * (1 - shade[..., None] * .62) + np.array([28, 38, 40]) * shade[..., None] * .62
-m[lake < 1.0] = np.array([120, 146, 162])
-m = m * (1 - trod[..., None] * .55) + np.array([122, 96, 70]) * trod[..., None] * .55
-for b in B:
-    if b[0] in ("house_a", "house_b", "house_c", "house_d", "inn", "manor", "church", "abbey", "farm", "smithy"):
-        a_, c_ = int(b[3] + HALF), int(b[1] + HALF)
-        r = 9 if b[0] == "abbey" else 4
-        m[a_ - r:a_ + r, c_ - r:c_ + r] = (62, 40, 32)
-Image.fromarray(np.clip(m, 0, 255).astype("u1")).resize((1024, 1024), Image.LANCZOS).save(OUT / "map.jpg", quality=90)
 print("trees", len(px), "rocks", len(rocks), "height", h.min(), h.max(), "road slope max", slope[road].max(), np.percentile(slope[road], 99))

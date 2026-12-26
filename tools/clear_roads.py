@@ -2,7 +2,7 @@
 
 Run last, after make_steads.py. Measures every building, stall, well, fire and lamp in land.json and wide.json against the middle of
 every road and street, and sets whatever stands in the way down on the nearest free ground, looking the way it did. With --check it only
-tells. Reads and writes game/assets/land/: land.json, wide.json and map.jpg.
+tells. Reads and writes game/assets/land/: land.json and wide.json, and draws the map again (draw_map.py).
 """
 import json
 import math
@@ -10,8 +10,9 @@ import sys
 from pathlib import Path
 
 import numpy as np
-from PIL import Image
 from scipy.spatial import cKDTree
+
+from draw_map import draw
 
 LAND = Path(__file__).resolve().parent.parent / "game/assets/land"
 # What a thing covers up to the height of a rider's head, with eaves, steps and balcony: left, right, back, front (from the models)
@@ -88,27 +89,6 @@ def clear(rows, tree, trees, level, taken, only):
     return moved
 
 
-def redraw(moved, land):
-    """The map of the valley shows a house as a dark square (make_land.py): out with the old ones, in with the new."""
-    im = np.array(Image.open(LAND / "map.jpg").convert("RGB"))
-    k = len(im) / 1537
-    px = lambda v: (v + 768) * k
-    z, x = np.mgrid[0:len(im), 0:len(im)]
-    on = cKDTree(np.vstack([fine(r) for r in land["paths"]])).query(np.c_[x.ravel() / k - 768, z.ravel() / k - 768])[0].reshape(x.shape) < 2.6
-    old = np.zeros(on.shape, bool)
-    for _, name, a, b, *_ in moved:
-        old |= (np.abs(x + .5 - px(a)) < 5.2 * k) & (np.abs(z + .5 - px(b)) < 5.2 * k)
-    # What lay under them is what lies beside them: road where the road runs, snow elsewhere
-    for part in (on, ~on):
-        good, bad = np.argwhere(part & ~old), np.argwhere(part & old)
-        if len(bad):
-            near = good[cKDTree(good).query(bad, 6)[1]]
-            im[bad[:, 0], bad[:, 1]] = im[near[..., 0], near[..., 1]].mean(1)
-    for _, name, _, _, a, b in moved:
-        im[(np.abs(x + .5 - px(a)) < 4 * k) & (np.abs(z + .5 - px(b)) < 4 * k)] = (62, 40, 32)
-    Image.fromarray(im).save(LAND / "map.jpg", quality=92)
-
-
 def main():
     only = "--check" in sys.argv
     land, wide = (json.loads((LAND / f).read_text("utf8")) for f in ("land.json", "wide.json"))
@@ -151,11 +131,9 @@ def main():
         print(place.encode("ascii", "replace").decode(), name, (round(x, 1), round(z, 1)), "stands in a road" if a is None else f"-> ({a}, {b}), {math.dist((x, z), (a, b)):.1f} m")
     print(len(moved), "in a road" if only else "moved")
     if not only:
-        houses = [m for m in moved if m[0] == "Kaltental" and m[1].startswith("house")]
-        if houses:
-            redraw(houses, land)
         (LAND / "land.json").write_text(json.dumps(land), "utf8")
         (LAND / "wide.json").write_text(json.dumps(wide, ensure_ascii=True, separators=(",", ":")), "utf8")
+        draw()
     sys.exit(1 if only and moved else 0)
 
 

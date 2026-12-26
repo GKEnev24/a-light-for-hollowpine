@@ -80,6 +80,7 @@ The generated files are committed, so this is only needed after changing a scrip
     python tools/make_steads.py             what stands beside the roads, where the chapters outside the valley are played, and the map; after make_towns.py
     python tools/make_steads.py --stages    only where the chapters are played; the steads keep their numbers, which saves rely on
     python tools/clear_roads.py             sets whatever stands in a road down beside it, on the map too; last of all, --check only tells
+    python tools/draw_map.py                the map of the valley, in the same hand as the country round it; clear_roads.py runs it when it has moved something
     python tools/make_country.py            the 934 small things beside and between the roads; after make_steads.py
     python tools/make_herbs.py              where the winter herbs grow; after make_steads.py
     python tools/make_roads.py              the lie of the roads, for the ruts in them; after make_wide.py
