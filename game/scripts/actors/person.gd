@@ -288,6 +288,14 @@ func play(anim: String, blend := 0.15, speed := 1.0, from := 0.0) -> void:
 	current = anim
 	if (anim == "lantern") != (_lamp != null):
 		_light(anim == "lantern")
+	if (anim == "lean") != (_stick != null):
+		if _stick:
+			_stick.queue_free()
+			_stick = null
+		else:
+			_stick = Stick.new()
+			_stick.who = self
+			add_child(_stick)
 	# The same move twice in a row starts again; Godot would otherwise let the first one run on
 	var again := player.is_playing() and player.current_animation == anim
 	player.play(anim, blend, speed)
@@ -304,6 +312,10 @@ func loop(anim: String, blend := 0.2, speed := 1.0) -> void:
 	player.speed_scale = 1.0
 	if absf(player.get_playing_speed() - speed) > 0.05:
 		player.play(anim, blend, speed)
+
+
+## What somebody leans on who stands about leaning.
+var _stick: Stick
 
 
 ## Whoever stands as if holding up a lantern holds one.
@@ -552,6 +564,34 @@ func say(shapes: Dictionary) -> void:
 
 
 ## Keeps the fingers of one hand shut round what it carries, whatever the animation does with them.
+## A stick stood on the ground, with both fists on it: the pose alone would be leaning on the air.
+class Stick extends Node3D:
+	var who: Person
+	var _wood := MeshInstance3D.new()
+
+	func _ready() -> void:
+		top_level = true
+		var c := CylinderMesh.new()
+		c.top_radius = 0.019
+		c.bottom_radius = 0.014
+		c.height = 1.0
+		c.radial_segments = 9
+		c.rings = 1
+		_wood.mesh = c
+		_wood.material_override = Mats.surface("bark")
+		_wood.visibility_range_end = 70.0
+		add_child(_wood)
+
+	func _process(_dt: float) -> void:
+		var fists := (who.bone_position("middle_01_l") + who.bone_position("middle_01_r")) * 0.5
+		var ahead := who.global_basis.z.normalized()
+		var foot := Vector3(fists.x, who.global_position.y, fists.z) + ahead * 0.10
+		var up := (fists - foot).normalized()
+		var long := fists.distance_to(foot) + 0.12
+		var side := up.cross(ahead).normalized()
+		global_transform = Transform3D(Basis(side, up * long, side.cross(up)), foot + up * (long * 0.5 - 0.03))
+
+
 ## A lantern that hangs straight down from the fingers, whatever the hand does, and swings a little.
 class Lamp extends Node3D:
 	const SIZE := 0.82

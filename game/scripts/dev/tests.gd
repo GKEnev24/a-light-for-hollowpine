@@ -2010,7 +2010,6 @@ class Towns extends Folks:
 				await shot.call(a, "sit_road")
 		await s.into("lair", 0, -100, PI)
 		var kid := s.actor("child_3", s.in_room("lair", 1.9, -103.0), -2.4, "sit")
-		Town.seat_for(kid)
 		await _wait(1.0)
 		await shot.call(kid, "sit_leni")
 		s.dismiss("child_3", true)
@@ -2024,7 +2023,7 @@ class Towns extends Folks:
 			if w.is_empty() or w[2] != "sit":
 				continue
 			n += 1
-			if not town._wares.any(func(s: Node3D) -> bool: return s.global_position.distance_to(w[0]) < 0.5):
+			if not town._wares.any(func(s: Node3D) -> bool: return s.is_in_group("seats") and s.global_position.distance_to(w[0]) < 0.5):
 				air.append(w[0])
 		_tell("%d places to sit, each with a seat" % n, air.is_empty())
 		var a := Actor.make(main.story.main, "sitter", town._fires.filter(func(w: Array) -> bool: return w[2] == "sit")[0][0], 0.0, "sit", "farmer_a") if town._fires.any(func(w: Array) -> bool: return w[2] == "sit") else null
@@ -2441,6 +2440,10 @@ class Explorer extends Chase:
 			await _pipe()
 		if part.contains("film"):
 			await _film()
+		if part.contains("nooks"):
+			await _nooks()
+		if part.contains("crowd"):
+			await _crowd()
 		if part.contains("rock"):
 			await _rock()
 		if part.contains("horse"):
@@ -2556,6 +2559,57 @@ class Explorer extends Chase:
 			await _wait(0.8)
 			foe.queue_free()
 			await _wait(0.2)
+
+	## Every place where the smuggler waits, by night.
+	func _nooks() -> void:
+		Game.state.hour = 22.0
+		for i: int in Smuggler.NOOKS:
+			var at := main.wilds.smuggler.where(i)
+			var face: float = Smuggler.NOOKS[i][2]
+			var f := Vector3(sin(face), 0, cos(face))
+			_to(at + f * 5.0)
+			await _until(func() -> bool: return main.wilds.smuggler._at == i, 6.0)
+			await _wait(1.8)
+			p.visible = false
+			var man: Actor = main.wilds.smuggler._man
+			_tell("smuggler %d stands %.2f m over the ground" % [i, man.global_position.y - main.valley.terrain.height(at.x, at.z)], absf(man.global_position.y - main.valley.terrain.height(at.x, at.z)) < 0.1)
+			await _view(at + f * 4.4 + f.cross(Vector3.UP) * 1.6 + Vector3.UP * 1.8, at + Vector3.UP * 1.0, "nook_%d" % i, 58)
+			await _view(at - f * 5.0 + f.cross(Vector3.UP) * 3.0 + Vector3.UP * 5.0, at + f * 1.0, "nook_back_%d" % i, 62)
+			p.visible = true
+
+	## One is finished while three others are awake round him.
+	func _crowd() -> void:
+		Game.state.hour = 12.0
+		_to(Vector3(-20, 0, 300))
+		await _wait(1.5)
+		p.immortal = false
+		for go in 3:
+			p.hp = p.max_hp
+			var all: Array = []
+			for k in 4:
+				var foe: Foe = main.story.foe("reaver", main.valley.terrain.ground(p.global_position + p.forward().rotated(Vector3.UP, [0.0, 0.9, -0.9, 2.6][k]) * [2.0, 3.6, 3.6, 4.0][k]), false)
+				foe.awake = true
+				all.append(foe)
+			await _wait(1.2)
+			all[0]._break()
+			await _wait(0.2)
+			var had := p.hp
+			p.cam.make_current()
+			p._execute(all[0])
+			var near := INF
+			var k := 0
+			while p.state == "execute" and k < 14:
+				await _wait(0.2)
+				for o: Foe in all.slice(1):
+					near = minf(near, minf(o.flat_to(p), o.flat_to(all[0])))
+				if k in [2, 5]:
+					await _shot("crowd_%d_%d" % [go, k])
+				k += 1
+			_tell("in a crowd: dead %s, no blow taken (%.0f of %.0f), the others no nearer than %.2f m, he is %s" % [not all[0].alive(), p.hp, had, near, p.state], not all[0].alive() and p.hp >= had and near > 0.55 and p.state != "execute")
+			for o: Foe in all:
+				o.queue_free()
+			await _wait(0.4)
+		p.immortal = true
 
 	## A film of him smoking: run it with --write-movie x.avi --fixed-fps 30. FILM is printed with the frames where it begins and ends.
 	func _film() -> void:
@@ -3948,6 +4002,194 @@ class Load extends Towns:
 				m.call(Performance.RENDER_VIDEO_MEM_USED) / 1e6, m.call(Performance.RENDER_TEXTURE_MEM_USED) / 1e6, m.call(Performance.RENDER_BUFFER_MEM_USED) / 1e6, m.call(Performance.OBJECT_NODE_COUNT), m.call(Performance.OBJECT_RESOURCE_COUNT),
 				m.call(Performance.PIPELINE_COMPILATIONS_CANVAS), m.call(Performance.PIPELINE_COMPILATIONS_MESH), m.call(Performance.PIPELINE_COMPILATIONS_SURFACE), m.call(Performance.PIPELINE_COMPILATIONS_DRAW), m.call(Performance.PIPELINE_COMPILATIONS_SPECIALIZATION)])
 		Game.leave()
+
+
+## What is under everyone who sits: --mission=6 --seats [--part=towns,rooms,story] [--places=0,8] [--shots=dir/].
+class Seats extends Towns:
+	var _shapes := {}
+	var _worst := 0
+	var _all := 0
+
+	## How far the seat is below the hips, straight down; INF when there is none before the ground.
+	func _under(a: Actor) -> float:
+		var hips := a.person.bone_position("pelvis")
+		var best := INF
+		for m: MeshInstance3D in get_tree().root.find_children("*", "MeshInstance3D", true, false):
+			if m.mesh == null or m.skin != null or not m.is_visible_in_tree() or a.is_ancestor_of(m):
+				continue
+			var box: AABB = m.global_transform * m.mesh.get_aabb()
+			box = box.grow(0.07)
+			if hips.x < box.position.x or hips.x > box.end.x or hips.z < box.position.z or hips.z > box.end.z or box.position.y > hips.y:
+				continue
+			if not _shapes.has(m.mesh):
+				_shapes[m.mesh] = m.mesh.generate_triangle_mesh()
+			var t: TriangleMesh = _shapes[m.mesh]
+			if t == null:
+				continue
+			var inv := m.global_transform.affine_inverse()
+			# A body is wider than a line
+			for off: Vector3 in [Vector3.ZERO, Vector3(0.07, 0, 0), Vector3(-0.07, 0, 0), Vector3(0, 0, 0.07), Vector3(0, 0, -0.07)]:
+				var hit := t.intersect_segment(inv * (hips + off + Vector3.UP * 0.05), inv * (hips + off + Vector3.DOWN * 0.34))
+				if not hit.is_empty():
+					best = minf(best, hips.y - (m.global_transform * (hit.position as Vector3)).y)
+		return best
+
+	func _check(where: String, shot := "") -> void:
+		for a: Node in get_tree().get_nodes_in_group("actors"):
+			if not a is Actor or not a.visible or not a.person.current.begins_with("sit") or a.global_position.distance_to(p.global_position) > 90.0:
+				continue
+			_all += 1
+			var gap := _under(a)
+			var good := gap > 0.0 and gap < 0.24
+			_worst += int(not good)
+			print("SEAT %s: %s, %s, size %.2f: %s" % ["ok" if good else "FAIL", where, ascii(a.who), a.person.skeleton.motion_scale * a.person.scale.y, "%.3f m to the seat" % gap if gap < INF else "NOTHING UNDER"])
+			if shot != "" and (not good or args.has("every")):
+				var f := Vector3(sin(a.facing), 0, cos(a.facing))
+				p.visible = false
+				await _view("%s_%s" % [shot, ascii(a.who)], a.global_position + f.cross(Vector3.UP) * (0.7 if shot == "hall" else 1.9) - f * (1.3 if shot == "hall" else -0.5) + Vector3.UP * 0.75, a.global_position - f * 0.1 + Vector3.UP * 0.5, 50)
+				p.visible = true
+
+	func _ready() -> void:
+		process_mode = Node.PROCESS_MODE_ALWAYS
+		add_child(lens)
+		await _wait(2.0)
+		p = main.player
+		p.control = true
+		p.immortal = true
+		main.wilds._patrol = 1e9
+		main.wilds._cry = 1e9
+		p.quarry._next = 1e9
+		var part: String = args.get("part", "towns,rooms,story")
+		var town: Town = main.wilds.town
+		if part.contains("towns"):
+			await _towns(town)
+		if part.contains("poses"):
+			await _poses()
+		if part.contains("rooms"):
+			await _homes_in(town)
+		if part.contains("story"):
+			await _scenes()
+		print("SEATS %d looked at, %d without a seat" % [_all, _worst])
+		Game.leave()
+
+	func _towns(town: Town) -> void:
+		var places: Array = main.wilds.folk.places()
+		var which: Array = Array(args.places.split(",")).map(func(s: String) -> int: return int(s)) if args.has("places") else range(places.size())
+		for i: int in which:
+			if not Town.MANY.has(places[i][5]):
+				continue
+			_hour(18.6)
+			town._quiet = 1e9
+			_to(main.valley.terrain.ground(main.wilds.folk._hearth(i)) + Vector3(2.4, 0, 2.6))
+			await _until(func() -> bool: return town._place == i, 5.0)
+			await _wait(2.2)
+			await _check("place %d, evening" % i, "eve%d" % i)
+			# Spoken to from the side, and called away and back again
+			var sat: Array = get_tree().get_nodes_in_group("actors").filter(func(a: Node) -> bool: return a is Actor and a.rest == "sit")
+			for a: Actor in sat:
+				a.watch = p
+				a.act("talk")
+			if sat.size() > 0:
+				await _wait(0.9)
+				await _check("place %d, spoken to" % i, "said%d" % i)
+			for a: Actor in sat:
+				if is_instance_valid(a):
+					a.watch = null
+					a.walk(a.global_position + Vector3(1.6, 0, 0.4), 2.4)
+			if sat.size() > 0:
+				await _wait(1.0)
+				await _check("place %d, called over" % i, "call%d" % i)
+			_hour(12.3)
+			await _wait(0.6)
+			town._leave()
+			await _wait(1.6)
+			await _check("place %d, noon" % i, "noon%d" % i)
+
+	## The other poses that people take up when nobody speaks with them, each from the side and the front.
+	func _poses() -> void:
+		var c: Vector3 = main.valley.terrain.ground(Vector3(6, 0, 316))
+		_hour(11.0)
+		_to(c + Vector3(0, 0, 9))
+		await _wait(1.0)
+		p.visible = false
+		var k := 0
+		for pose: String in ["lean", "kneel_work", "crouch", "pray", "arms_folded", "talk"]:
+			var a := Actor.make(main.story.main, "pose", main.valley.terrain.ground(c + Vector3(k * 1.5 - 4.0, 0, 0)), 0.0, pose, ["farmer_a", "wife_b", "farmer_b", "granny", "burgher", "woman_1"][k])
+			a.set_physics_process(false)
+			k += 1
+		await _wait(0.8)
+		await _view("poses_front", c + Vector3(0, 1.3, 6.2), c + Vector3(0, 0.8, 0), 60)
+		for i in 3:
+			await _view("poses_%d" % i, c + Vector3(i * 3.0 - 4.8, 1.2, 2.6), c + Vector3(i * 3.0 - 3.2, 0.85, 0), 52)
+		p.visible = true
+
+	func _homes_in(town: Town) -> void:
+		_hour(8.0)
+		_to(main.valley.terrain.ground(main.wilds.folk._hearth(1)) + Vector3(3, 0, 5))
+		await _until(func() -> bool: return town._place == 1, 5.0)
+		await _wait(1.0)
+		var k := 0
+		var full := {}
+		for r: Dictionary in town.all:
+			r.job = "home" if r.post.is_empty() and r.house >= 0 else r.job
+			if r.job == "home":
+				full[r.house] = full.get(r.house, 0) + 1
+		var most: Array = full.keys()
+		most.sort_custom(func(a: int, b: int) -> bool: return full[a] > full[b])
+		for house: int in most.slice(0, 2):
+			await town.enter(house)
+			await _wait(1.0)
+			await _check("room of %d" % full[house], "room%d" % k)
+			await _view("room%d" % k, Director.ROOMS.lodge + Vector3(-1.6, 2.1, 3.0), Director.ROOMS.lodge + Vector3(1.6, 1.0, 0.4), 62)
+			for a: Node in get_tree().get_nodes_in_group("actors"):
+				if a is Actor and a.rest == "sit":
+					a.look(p.global_position)
+			await _wait(0.8)
+			await _check("room, spoken to", "roomsaid%d" % k)
+			k += 1
+			await town.leave()
+			await _wait(1.0)
+
+	func _scenes() -> void:
+		var s := main.story as Story
+		if args.get("part", "") == "story_hall":
+			await _hall(s)
+			return
+		_hour(10.0)
+		_to(Vector3(0, 0, 306))
+		await _wait(1.5)
+		await _check("Kaltental", "home")
+		if s.here("man_2"):
+			(s.cast.man_2 as Actor).watch = p
+			await _wait(0.8)
+			await _check("Kaltental, spoken to", "homesaid")
+			(s.cast.man_2 as Actor).watch = null
+			s._shelter(true)
+			await _wait(0.5)
+			s._shelter(false)
+			await _wait(9.0)
+			await _check("Kaltental, back again", "homeback")
+		for row: Array in Waysides.steads().filter(func(q: Array) -> bool: return q[5] == "fire").slice(0, 3):
+			_to(main.valley.terrain.ground(Vector3(row[8][0] + 4.0, 0, row[8][1] + 4.0)))
+			await _wait(3.0)
+			await _check("travellers' fire", "road%d" % int(row[1]))
+		await s.into("lair", 0, -100, PI)
+		s.actor("child_3", s.in_room("lair", 1.9, -103.0), -2.4, "sit")
+		s.actor("child_1", s.in_room("lair", -1.6, -104.2), 1.0, "sit")
+		await _wait(0.8)
+		await _check("lair", "lair")
+		(s.cast.child_3 as Actor).look(p.global_position)
+		await _wait(0.8)
+		await _check("lair, spoken to", "lairsaid")
+		await _hall(s)
+
+	func _hall(s: Story) -> void:
+		await s.into("hall", 0, 0, PI)
+		(s as Saga)._table()
+		await _wait(0.8)
+		p.global_position = Director.ROOMS.hall + Vector3(0, 0.2, -42)
+		await _wait(0.5)
+		await _check("abbey table", "hall")
 
 
 ## The twelve nights: --mission=6 --nights [--shots=dir/]. Each comes in its turn, holds its rule, and is kept at midnight.

@@ -205,6 +205,11 @@ func _ready() -> void:
 		r.main = self
 		r.args = args
 		add_child(r)
+	if args.has("seats"):
+		var r := Tests.Seats.new()
+		r.main = self
+		r.args = args
+		add_child(r)
 	if args.has("dog"):
 		var r := Tests.Hound.new()
 		r.main = self

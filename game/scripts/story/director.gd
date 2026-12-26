@@ -863,6 +863,9 @@ func say(who: String, text: String, mood := "", film := true) -> void:
 			if text.length() > 34:
 				cast[who].person.loop("talk", 0.45)
 				cast[who].person.player.seek(randf() * cast[who].person.length("talk"))
+		elif here(who) and cast[who] is Actor and cast[who].seated():
+			if text.length() > 34:
+				b.loop("sit_talk", 0.45)
 		elif bowed:
 			if b.current == "broken":
 				_bowed = null

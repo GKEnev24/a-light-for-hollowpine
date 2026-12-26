@@ -610,10 +610,11 @@ func _draw_compass(s: Vector2) -> void:
 			_paint.draw_arc(Vector2(x, c.y + 26), 15.0 + 30.0 * (1.0 - _sought), 0, TAU, 48, Color(aim[3], _sought * a), 2.0, true)
 		if v.length() > 7.0:
 			var d := clampf(angle_difference(head, atan2(v.x, v.z)), -1.15, 1.15)
-			_behind(Rect2(c.x - d / 1.2 * w / 2 - 30, c.y + 42, 60, 22), a, 0.5, 0.6)
+			var wide := 48.0 if _rest > 0.0 else 30.0
+			_behind(Rect2(c.x - d / 1.2 * w / 2 - wide, c.y + 42, wide * 2.0, 41 if _rest > 0.0 else 22), a, 0.5, 0.6)
 			_text(Vector2(c.x - d / 1.2 * w / 2, c.y + 58), "%d m" % int(v.length()), 19, Color(Look.BONE, 0.85 * a), "text", 1)
 			if _rest > 0.0:
-				_text(Vector2(c.x - d / 1.2 * w / 2, c.y + 77), "%s km in all" % String.num((v.length() + _rest) / 1000.0, 1), 16, Color(Look.DIM, 0.85 * a), "text", 1)
+				_text(Vector2(c.x - d / 1.2 * w / 2, c.y + 77), "%s km in all" % String.num((v.length() + _rest) / 1000.0, 1), 17, Color(Look.BONE, 0.72 * a), "text", 1)
 
 
 func _pip(c: Vector2, w: float, head: float, v: Vector3, color: Color, id: String, r: float, a: float, clamp_ := false) -> void:

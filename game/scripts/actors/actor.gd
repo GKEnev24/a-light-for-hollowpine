@@ -46,7 +46,39 @@ static func make(parent: Node, name_: String, at: Vector3, face := 0.0, anim := 
 	a.rotation.y = face
 	a.person.loop(anim, 0.0)
 	a.person.player.seek(randf() * 1.5)
+	if anim == "sit":
+		a._take_seat()
 	return a
+
+
+func seated() -> bool:
+	return rest.begins_with("sit")
+
+
+## Whoever sits down draws the nearest stool under them, as high as they need it, or has one of their own: the pose alone would be sitting on the air.
+func _take_seat(over := 0.0) -> void:
+	var k := person.skeleton.motion_scale * person.scale.y
+	var at := (global_position if over <= 0.0 else _spot) + Town.SEAT.rotated(Vector3.UP, facing) * k
+	var near: Node3D = null
+	for s: Node3D in get_tree().get_nodes_in_group("seats"):
+		if not s.is_queued_for_deletion() and s.global_position.distance_to(at) < (0.6 if near == null else near.global_position.distance_to(at)):
+			near = s
+	if near == null:
+		near = Town.seat(get_parent(), at, facing)
+		tree_exited.connect(near.queue_free)
+	var fit := Vector3.ONE * Town.STOOL * k
+	if over <= 0.0:
+		near.global_position = at
+		near.scale = fit
+		return
+	var t := create_tween().set_parallel()
+	t.tween_property(self, "global_position", _spot, over)
+	t.tween_property(near, "global_position", at, over)
+	t.tween_property(near, "scale", fit, over)
+
+
+## The place they were sent to, once they are there.
+var _spot := Vector3.INF
 
 
 func walk(p: Vector3, speed := 1.45) -> void:
@@ -56,6 +88,9 @@ func walk(p: Vector3, speed := 1.45) -> void:
 	_from = Vector3.INF
 	_then = []
 	_held = []
+	# Who gets up to go somewhere stands when they are there
+	if seated():
+		rest = "idle"
 
 
 ## Walks to a place and takes up a pose there.
@@ -75,6 +110,8 @@ func put(p: Vector3, face: float, pose: String) -> void:
 	rotation.y = face
 	rest = pose
 	person.loop(pose, 0.0)
+	if pose == "sit":
+		_take_seat()
 
 
 ## A scene begins: whoever was on the way somewhere stops where they are, so that nobody strolls out of the picture.
@@ -111,6 +148,7 @@ func dig_out() -> void:
 
 
 func _arrive() -> void:
+	_spot = _goal
 	_goal = Vector3.INF
 	if not _then.is_empty():
 		if _then[0] != INF:
@@ -120,6 +158,12 @@ func _arrive() -> void:
 	# Nobody marches on the spot
 	if rest.begins_with("walk") or rest.begins_with("jog") or rest == "sprint":
 		rest = "idle"
+	if seated():
+		# Something stood in the way: nobody sits down where there is no seat
+		if flat_to_point(_spot) > 0.5:
+			rest = "idle"
+		else:
+			_take_seat(0.35)
 	person.loop(rest, 0.35)
 	arrived.emit()
 
@@ -139,11 +183,18 @@ func flat_to_point(p: Vector3) -> float:
 
 ## A gesture, then back to resting.
 func act(anim: String, speed := 1.0) -> void:
+	if seated():
+		if anim != "talk":
+			return
+		anim = "sit_talk"
 	person.play(anim, 0.2, speed)
 	_once = person.length(anim) / speed - 0.2
 
 
 func look(p: Vector3) -> void:
+	# On a seat only the head turns
+	if seated():
+		return
 	var d := p - global_position
 	if Vector2(d.x, d.z).length() > 0.05:
 		facing = atan2(d.x, d.z)

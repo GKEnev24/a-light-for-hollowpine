@@ -29,7 +29,7 @@ func people() -> void:
 			spot(a, p[5], func() -> void: _talk_to(p[0]), 2.3, func() -> bool: return is_instance_valid(a) and a.visible and not busy)
 		a.rounds = _errands(p[0])
 		if p[4] == "sit" and _stool == null:
-			_stool = Town.seat(main, g(p[1], p[2]), p[3])
+			_stool = Town.seat(main, g(p[1], p[2]) + Town.SEAT.rotated(Vector3.UP, p[3]), p[3])
 
 
 var _counter: Node3D

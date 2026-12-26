@@ -1514,8 +1514,8 @@ func _liesl() -> void:
 		dismiss("krampus", true)
 		await into("lair", 0, -96, PI)
 		Sound.music("hope", 1.0)
-		Town.seat_for(actor("child_3", in_room("lair", 1.9, -103.0), -2.4, "sit"))
-		Town.seat_for(actor("child_1", in_room("lair", -1.6, -104.2), 1.0, "sit"))
+		actor("child_3", in_room("lair", 1.9, -103.0), -2.4, "sit")
+		actor("child_1", in_room("lair", -1.6, -104.2), 1.0, "sit")
 		k = _giant("krampus", in_room("lair", 0.6, -107.4), 0.0)
 		uncine()
 		await fade_in(1.6)
@@ -1555,7 +1555,7 @@ func _liesl() -> void:
 		else:
 			stage(in_room("lair", 0.4, -102.4), 0.0)
 		Sound.music("grief", 1.0)
-		Town.seat_for(actor("child_3", in_room("lair", 2.6, -104.6), -0.6, "sit"))
+		actor("child_3", in_room("lair", 2.6, -104.6), -0.6, "sit")
 		actor("child_1", in_room("lair", -1.9, -105.0), 0.5, "crouch")
 		var k := _giant("krampus", in_room("lair", 0.2, -92), PI)
 		k.walk(in_room("lair", 0.2, -99.6), 1.3)
@@ -2604,7 +2604,12 @@ func _table(gone := false) -> void:
 		var who := "guest_%d" % i
 		if here(who):
 			continue
-		var a := Actor.make(main, who, ROOMS.hall + Vector3(q[1] * 6.2 + q[2] * 1.05, 0.0, q[3]), -q[2] * PI / 2.0, "sit", q[0])
+		var a := Actor.make(main, who, ROOMS.hall + Vector3(0, 0, q[3]), -q[2] * PI / 2.0, "idle", q[0])
+		# On the bench that belongs to the hall: it is a hand higher than a stool, and it stands 1.05 from the middle of the table
+		var k := a.person.skeleton.motion_scale * a.person.scale.y
+		a.global_position += Vector3(q[1] * 6.2 + q[2] * (1.05 + Town.SEAT.z * k), 0.432 - 0.43 * k, 0)
+		a.rest = "sit"
+		a.person.loop("sit", 0.0)
 		a.set_physics_process(false)
 		cast[who] = a
 	if main.has_node("lights"):

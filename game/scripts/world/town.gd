@@ -237,7 +237,7 @@ func _muster(i: int) -> void:
 		_place_choir(i)
 	for w: Array in _fires + all.map(func(r: Dictionary) -> Array: return r.post):
 		if not w.is_empty() and w[2] == "sit":
-			_wares.append(seat(self, w[0], w[1]))
+			_wares.append(seat(self, w[0] + SEAT.rotated(Vector3.UP, w[1]), w[1]))
 	if i in Jobs.PLACES:
 		_wares.append(Jobs.stand(folk, i))
 		_notices = story.spot(Jobs.where(folk, i), "Read the notices", func() -> void: story.main.menu.board(i), 2.4, func() -> bool: return not story.busy and not story.player.small and not story.player.unarmed and story.offer.is_empty() and story.alive_foes().is_empty())
@@ -398,25 +398,22 @@ func _clear(p: Vector3) -> bool:
 	return _walls.all(func(h: Array) -> bool: return not through(h, at, at + Vector2(0.01, 0.0), 0.5))
 
 
-## Something to sit on for whoever sits here: the pose alone would be sitting on the air.
-static func seat(parent: Node, at: Vector3, face: float, k := 1.0) -> Node3D:
+## A stool that stands here. Whoever sits down by it draws it under them, see Actor.
+static func seat(parent: Node, at: Vector3, face: float) -> Node3D:
 	var n := Mats.prop("wooden_stool_01", 0.15)
+	n.add_to_group("seats")
 	parent.add_child(n)
-	n.global_position = at + SEAT.rotated(Vector3.UP, face) * k
+	n.global_position = at
 	n.rotation.y = face + 0.3
-	n.scale = Vector3.ONE * 1.12 * k
+	n.scale = Vector3.ONE * STOOL
 	for m: MeshInstance3D in n.find_children("*", "MeshInstance3D", true, false):
 		m.visibility_range_end = 120.0
 	return n
 
 
-## For somebody who is there already, of whatever size.
-static func seat_for(a: Actor) -> void:
-	seat(a.get_parent(), a.global_position, a.facing, a.person.skeleton.motion_scale * a.person.scale.y)
-
-
-## Where the seat is, seen from the feet of somebody in the pose "sit".
-const SEAT := Vector3(0, 0, -0.30)
+## Where the seat is, seen from the feet of a grown man in the pose "sit", and how large a stool he needs.
+const SEAT := Vector3(0, 0, -0.24)
+const STOOL := 1.12
 
 
 ## What lies on the counter of a stall.
@@ -1110,6 +1107,9 @@ func leave() -> void:
 	await story.fade_in(0.5)
 
 
+## Where those are who are at home and up: two on the stools before the table, turned to the room, the others by the stove and the window.
+const IN := [[Vector3(1.55, 0, 0.55), -1.0, "sit"], [Vector3(1.55, 0, 1.65), -1.75, "sit"], [Vector3(0.95, 0, -1.75), -0.5, "arms_folded"], [Vector3(-2.6, 0, 1.3), 1.3, "idle"]]
+
 ## One room for every house: what stands in it depends on whose it is, and who is in it on the hour.
 func _furnish(k: int) -> void:
 	var b: Array = _rows[k]
@@ -1119,12 +1119,14 @@ func _furnish(k: int) -> void:
 	add_child(_room)
 	_in = {"beds": [], "up": [], "spots": []}
 	var v := wilds.valley
-	for q: Array in [["scandinavian_masonry_heater", 0.05, -2.8, 0.0, 1.0], ["WoodenTable_01", 2.7, 0.9, PI / 2, 1.36], ["painted_wooden_bench", 3.75, 0.9, -PI / 2, 1.05], ["wooden_stool_01", 1.9, 0.5, 0.5, 1.0], ["wooden_stool_01", 1.95, 1.5, 2.1, 1.0],
+	for q: Array in [["scandinavian_masonry_heater", 0.05, -2.8, 0.0, 1.0], ["WoodenTable_01", 2.7, 0.9, PI / 2, 1.36], ["painted_wooden_bench", 3.75, 0.9, -PI / 2, 1.05],
 			["GothicCommode_01", -4.0, 1.0, PI / 2, 0.85], [["wine_barrel_01", "spinning_wheel_01", "wooden_barrels_01"][1 if not inn and k % 2 else 0], -3.4, 2.5, 0.8, 1.0], ["wicker_basket_01", 1.0, -2.9, 0.4, 1.0], ["wooden_bucket_01", -1.0, 2.9, 0.7, 1.0]]:
 		v.place(q[0], o + Vector3(q[1], 0, q[2]), q[3], q[4], -1, 0.0, true, _room)
 	for q: Array in [["wooden_bowl_01", 2.6, 0.5, 1.0], ["wooden_bowl_01", 2.75, 1.3, 1.0], ["jug_01", 2.95, 1.05, 1.0], ["wooden_candlestick", 2.65, 0.9, 1.0], ["brass_pot_01", -4.0, 0.8, 0.9], ["wooden_cutting_board", 2.9, 0.4, 1.0]]:
 		v._put_on(q[0], o + Vector3(q[1], 0, q[2]), q[3], 2.6, _room)
 	v._tops.clear()
+	for q: Array in IN.slice(0, 2):
+		seat(_room, o + q[0] + SEAT.rotated(Vector3.UP, q[1]), q[1])
 	var hide := Mats.building("hide", 0.0)
 	hide.position = o + Vector3(0.2, 0, 0.3)
 	_room.add_child(hide)
@@ -1146,7 +1148,8 @@ func _furnish(k: int) -> void:
 		if w == "bed":
 			_tuck_in(r, o)
 		elif w == "in":
-			var a := Actor.make(story.main, r.key, o + Vector3(1.9, 0, 0.5), 1.2, "sit", r.model)
+			var q: Array = IN[mini(_in.up.size(), IN.size() - 1)]
+			var a := Actor.make(story.main, r.key, o + q[0], q[1], q[2], r.model)
 			r.a = a
 			_in.up.append(r)
 			_in.spots.append(story.spot(a, "Speak with %s" % r.name, func() -> void: _talk(r), 2.0, func() -> bool: return is_instance_valid(a) and story.offer.is_empty()))

@@ -138,6 +138,7 @@ A line of dialogue is found by a hash of the speaker and the words. After changi
     godot --path game -- --sandbox --mission=6 --pen                  those who fight from afar stay inside the ground of a fight
     godot --path game -- --sandbox --mission=6 --steps                how far the planted feet slide in every gait, and how soon he stands
     godot --path game -- --sandbox --mission=6 --town --part=sit      whoever sits, from the side; needs --shots=a/
+    godot --path game -- --sandbox --mission=6 --seats               measures what is under everyone who sits, in every place, in rooms and in scenes; --part=towns, rooms, story or poses, --every for a picture of each
     godot --path game -- --sandbox --mission=6 --chase --looks=wolf  one kind of animal, whole and its head from three sides; needs --shots=a/
     godot --path game -- --sandbox --mission=6 --wild                shrines, camps, hunts, names, silver
     godot --path game -- --sandbox --mission=6 --ui=shots/a          every screen, with a check for overlapping text
